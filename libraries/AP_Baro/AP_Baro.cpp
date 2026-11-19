@@ -42,6 +42,7 @@
 #include "AP_Baro_FBM320.h"
 #include "AP_Baro_DPS280.h"
 #include "AP_Baro_BMP388.h"
+#include "AP_Baro_TokmasBMP388.h"
 #include "AP_Baro_Dummy.h"
 #include "AP_Baro_DroneCAN.h"
 #include "AP_Baro_MSP.h"

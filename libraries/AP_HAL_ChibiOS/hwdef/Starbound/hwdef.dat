@@ -172,9 +172,10 @@ define HAL_DEFAULT_INS_FAST_SAMPLE 1
 
 # BARO DPS310 I2C:0:0x76
 # BARO BMP280 I2C:0:0x76
-# BMP388/BMP390: check both addresses supported by the sensor.
-BARO BMP388 I2C:0:0x76
-# BARO BMP388 I2C:0:0x77
+# Current boards use TOKMAS BMP388 (JLC C54582187), not Bosch BMP388.
+# SDO is tied to ground on this board, selecting 0x76.
+define AP_BARO_TOKMAS_BMP388_ENABLED 1
+BARO TokmasBMP388 I2C:0:0x76
 
 # External IST8310 and onboard MMC5983MA compass on I2C1
 COMPASS IST8310 I2C:0:0x0E false ROTATION_YAW_90
