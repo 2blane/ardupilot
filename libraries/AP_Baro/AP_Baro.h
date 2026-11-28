@@ -30,6 +30,7 @@ class AP_Baro
 {
     friend class AP_Baro_Backend;
     friend class AP_Baro_MS56XX;
+    friend class AP_Baro_TokmasBMP388;
     friend class AP_Baro_SITL; // for access to sensors[]
     friend class AP_Baro_DroneCAN; // for access to sensors[]
 

@@ -26,12 +26,19 @@ The buzzer is disabled (`NTF_BUZZ_PIN=-1`, `NTF_BUZZ_TYPES=0`). When updating an
 already configured controller, also set these saved parameters and verify
 `SERIAL4_PROTOCOL=2`, `SERIAL4_BAUD=460`, and `SERIAL4_OPTIONS=0`.
 
+The same firmware supports Bosch BMP388/BMP390 and TOKMAS BMP388 (JLC
+C54582187) at I2C address 0x76, selected by the grounded SDO pin. The single
+board probe identifies the chip before selecting its matching driver and
+calibration formula. Unknown or non-responding parts fail initialization;
+there is no address scan or 0x77 fallback.
+
+The temporary USB/SD diagnostic messages, BARO_STARTUP log writer, address
+scans and low-level I2C debug hooks have been removed. Normal ArduPilot
+logging and startup error reporting are unchanged. Keep BARO_PROBE_EXT=0
+and BARO_PRIMARY=0; changing between the supported chips needs no parameter
+change. The two compass addresses are IST8310 at 0x0C and MMC5983 at 0x30.
+
 ## Mac Build
-The current barometer is TOKMAS BMP388 (JLC C54582187), not Bosch BMP388.
-It uses the `TokmasBMP388` driver, with a single I2C probe at 0x76 because
-SDO is grounded. Successful detection reports `Baro: TOKMAS BMP388` and
-the detected address. Driver identification, calibration and compensation
-follow the [TOKMAS datasheet](https://datasheet.lcsc.com/datasheet/pdf/e156d137bd51fe206f617940366f250a.pdf).
 
 For mac install it was a nightmare to setup the toolchain to build. Basically though, python had an openssl problem using an old version of 1.1 instead of 3 something.
 Then, we had to manually download the tarball for the build components `gcc-arm-none-eabi` and put it in /usr/local -> then update the $PATH so that it found the binaries.

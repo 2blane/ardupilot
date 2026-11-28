@@ -18,6 +18,8 @@ public:
 private:
     bool init();
     void timer();
+    bool fail(const char *reason);
+    bool configure_register(uint8_t reg, uint8_t value, uint8_t mask = 0xFF, bool checked = true);
 
     AP_HAL::OwnPtr<AP_HAL::Device> _dev;
     TokmasBMP388::Calibration _calibration {};
@@ -27,6 +29,7 @@ private:
     float _pressure_sum {};
     float _temperature_sum {};
     uint32_t _count {};
+
 };
 
 #endif

@@ -14,7 +14,7 @@
 
 #include <utility>
 #include <AP_HAL/AP_HAL.h>
-#include <GCS_MAVLink/GCS.h>
+#include <AP_Math/AP_Math.h>
 
 extern const AP_HAL::HAL &hal;
 
@@ -51,24 +51,40 @@ AP_Baro_Backend *AP_Baro_TokmasBMP388::probe(AP_Baro &baro, AP_HAL::OwnPtr<AP_HA
     return sensor;
 }
 
+bool AP_Baro_TokmasBMP388::fail(const char *reason)
+{
+    // Preserve normal startup error reporting, without diagnostic logging.
+    _frontend._set_init_error("TOKMAS %s", reason);
+    return false;
+}
+
+bool AP_Baro_TokmasBMP388::configure_register(uint8_t reg, uint8_t value, uint8_t mask, bool checked)
+{
+    for (uint8_t attempt = 0; attempt < 3; attempt++) {
+        uint8_t actual = 0;
+        if (_dev->write_register(reg, value, checked) &&
+            _dev->read_registers(reg, &actual, 1) && (actual & mask) == (value & mask)) {
+            return true;
+        }
+        hal.scheduler->delay(10);
+    }
+    return false;
+}
+
 bool AP_Baro_TokmasBMP388::init()
 {
     WITH_SEMAPHORE(_dev->get_semaphore());
-    _dev->set_speed(AP_HAL::Device::SPEED_HIGH);
-
-    // Identify before writing: Bosch BMP388 uses a different register map.
     uint8_t id = 0;
     if (!_dev->read_registers(REG_ID, &id, 1) || id != CHIP_ID) {
-        return false;
+        return fail("ID read failed or mismatch");
     }
     if (!_dev->write_register(REG_RESET, 0x09)) {
-        return false;
+        return fail("reset write failed");
     }
 
-    // The datasheet lists 40 ms for coefficient readiness. Wait for both
-    // ready bits, with a 100 ms timeout rather than assuming a fixed delay.
+    // Wait for both sensor and coefficient readiness after reset.
     bool ready = false;
-    for (uint8_t i = 0; i < 10; i++) {
+    for (uint8_t i = 0; i < 50; i++) {
         hal.scheduler->delay(10);
         uint8_t status = 0;
         if (_dev->read_registers(REG_MODE, &status, 1) && (status & INITIALIZED) == INITIALIZED) {
@@ -76,29 +92,46 @@ bool AP_Baro_TokmasBMP388::init()
             break;
         }
     }
-    uint8_t coefficients[21];
-    if (!ready || !_dev->read_registers(REG_COEFFICIENTS, coefficients, sizeof(coefficients)) ||
-        !_calibration.decode(coefficients)) {
-        return false;
+    if (!ready) {
+        return fail("sensor/coefficient ready timeout");
     }
-
-    _dev->setup_checked_registers(3, 20);
-    // 32 Hz pressure at 8x, 8 Hz internal temperature at 1x. These fit the
-    // conversion time budget. No result shifts, FIFO or interrupts are needed.
-    if (!_dev->write_register(REG_CONFIG, 0x00, true) ||
-        !_dev->write_register(REG_PRESSURE_CONFIG, 0x53, true) ||
-        !_dev->write_register(REG_TEMPERATURE_CONFIG, 0x30, true) ||
-        !_dev->write_register(REG_MODE, 0x07)) {
-        return false;
+    uint8_t coefficients[21] {};
+    bool read = _dev->read_registers(REG_COEFFICIENTS, coefficients, sizeof(coefficients));
+    if (!read) {
+        read = true;
+        for (uint8_t i = 0; i < sizeof(coefficients); i++) {
+            read &= _dev->read_registers(REG_COEFFICIENTS + i, &coefficients[i], 1);
+        }
     }
-
+    if (!read || !_calibration.decode(coefficients)) {
+        return fail("invalid calibration data");
+    }
+    if (!_dev->setup_checked_registers(3, 20)) {
+        return fail("register monitor allocation failed");
+    }
+    // 32 Hz pressure at 8x, 8 Hz internal temperature at 1x. The mode
+    // register has read-only status bits, excluded from the readback mask.
+    if (!configure_register(REG_PRESSURE_CONFIG, 0x53) ||
+        !configure_register(REG_TEMPERATURE_CONFIG, 0x30) ||
+        !configure_register(REG_CONFIG, 0x00) ||
+        !configure_register(REG_MODE, 0x07, 0x0F, false)) {
+        return fail("measurement configuration failed");
+    }
+    for (uint8_t i = 0; i < 25; i++) {
+        hal.scheduler->delay(20);
+        timer();
+        if (_count > 0) {
+            break;
+        }
+    }
+    if (_count == 0) {
+        return fail("no valid first sample");
+    }
     _instance = _frontend.register_sensor();
     _dev->set_device_type(DEVTYPE_BARO_TOKMAS_BMP388);
     set_bus_id(_instance, _dev->get_bus_id());
     _dev->register_periodic_callback(20 * AP_USEC_PER_MSEC,
                                    FUNCTOR_BIND_MEMBER(&AP_Baro_TokmasBMP388::timer, void));
-    GCS_SEND_TEXT(MAV_SEVERITY_INFO, "Baro: TOKMAS BMP388 I2C%u 0x%02x",
-                  unsigned(_dev->bus_num()), unsigned(_dev->get_bus_address()));
     return true;
 }
 
@@ -119,7 +152,7 @@ void AP_Baro_TokmasBMP388::timer()
             const float p = TokmasBMP388::signed_raw(data) / TokmasBMP388::PRESSURE_SCALE;
             const float pressure = _calibration.pressure(p, _scaled_temperature);
             const float temperature = _calibration.temperature(_scaled_temperature);
-            if (pressure_ok(pressure)) {
+            if (pressure > 0 && pressure_ok(pressure) && !isnan(temperature) && !isinf(temperature)) {
                 WITH_SEMAPHORE(_sem);
                 _pressure_sum += pressure;
                 _temperature_sum += temperature;

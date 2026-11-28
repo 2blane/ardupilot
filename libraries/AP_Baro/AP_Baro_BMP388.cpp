@@ -18,6 +18,8 @@
 
 #include <utility>
 #include <AP_Math/AP_Math.h>
+#include <AP_HAL/I2CDevice.h>
+#include "AP_Baro_TokmasBMP388.h"
 
 extern const AP_HAL::HAL &hal;
 
@@ -72,6 +74,64 @@ AP_Baro_Backend *AP_Baro_BMP388::probe(AP_Baro &baro,
         return nullptr;
     }
     return sensor;
+}
+
+AP_Baro_Backend *AP_Baro_BMP388::probe_any(AP_Baro &baro, AP_HAL::OwnPtr<AP_HAL::Device> dev)
+{
+    if (!dev) {
+        return nullptr;
+    }
+#if AP_BARO_TOKMAS_BMP388_ENABLED
+    if (dev->bus_type() == AP_HAL::Device::BUS_TYPE_I2C) {
+        // TOKMAS ID is at 0x0D; Bosch's fixed ID is at 0x00. Prefer a
+        // consistent TOKMAS ID: its pressure data at 0x00 could happen to
+        // equal a Bosch ID. Three consecutive matches also avoid selecting
+        // TOKMAS from a changing Bosch sensor-time byte at 0x0D.
+        enum Variant : uint8_t { UNKNOWN, BOSCH_388, BOSCH_390, TOKMAS };
+        Variant selected = UNKNOWN;
+        auto &i2c = *static_cast<AP_HAL::I2CDevice *>(dev.get());
+        {
+            WITH_SEMAPHORE(dev->get_semaphore());
+            for (uint8_t mode = 0; mode < 2 && selected == UNKNOWN; mode++) {
+                i2c.set_split_transfers(mode != 0);
+                Variant previous = UNKNOWN;
+                uint8_t matches = 0;
+                for (uint8_t attempt = 0; attempt < 5; attempt++) {
+                    uint8_t tokmas_id = 0, bosch_id = 0;
+                    const bool tokmas_read = dev->read_registers(0x0D, &tokmas_id, 1);
+                    const bool bosch_read = dev->read_registers(BMP388_REG_ID, &bosch_id, 1);
+                    Variant candidate = UNKNOWN;
+                    if (tokmas_read && bosch_read) {
+                        if (tokmas_id == 0x11) {
+                            candidate = TOKMAS;
+                        } else if (bosch_id == BMP388_ID) {
+                            candidate = BOSCH_388;
+                        } else if (bosch_id == BMP390_ID) {
+                            candidate = BOSCH_390;
+                        }
+                    }
+                    matches = candidate == UNKNOWN ? 0 : candidate == previous ? matches + 1 : 1;
+                    previous = candidate;
+                    if (matches >= 3) {
+                        selected = candidate;
+                        break;
+                    }
+                    hal.scheduler->delay(10);
+                }
+            }
+        }
+        // Configuration starts only after identification, with one backend.
+        // If the identified backend fails, do not try another chip's setup.
+        if (selected == TOKMAS) {
+            return AP_Baro_TokmasBMP388::probe(baro, std::move(dev));
+        }
+        if (selected == UNKNOWN) {
+            i2c.set_split_transfers(false);
+            return nullptr;
+        }
+    }
+#endif
+    return probe(baro, std::move(dev));
 }
 
 bool AP_Baro_BMP388::init()

@@ -25,6 +25,9 @@ public:
 
     static AP_Baro_Backend *probe(AP_Baro &baro, AP_HAL::OwnPtr<AP_HAL::Device> _dev);
 
+    // Identify Bosch BMP388/BMP390 or TOKMAS BMP388 on a shared board footprint.
+    static AP_Baro_Backend *probe_any(AP_Baro &baro, AP_HAL::OwnPtr<AP_HAL::Device> dev);
+
 private:
 
     bool init(void);
