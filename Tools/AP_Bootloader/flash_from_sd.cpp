@@ -1,3 +1,4 @@
+#include "../../libraries/AC_DroneShowManager/firmware_update_contract.h"
 #include "flash_from_sd.h"
 
 #if AP_BOOTLOADER_FLASH_FROM_SD_ENABLED
@@ -328,6 +329,29 @@ private:
 };
 
 
+// A staged release manifest also protects transport size/CRC. Legacy USB
+// ABIN files without a manifest retain the existing MD5 verification path.
+static bool validate_release_manifest(const char* path)
+{
+    FILINFO info;
+    const FRESULT meta_result = f_stat(firmware_update::CoreMeta, &info);
+    if (meta_result == FR_NO_FILE) return true; // Legacy manually staged ABIN.
+    if (meta_result != FR_OK || info.fsize != sizeof(firmware_update::Manifest)) return false;
+    FIL fh;UINT n;firmware_update::Manifest m;
+    if(f_open(&fh,firmware_update::CoreMeta,FA_READ)!=FR_OK)return false;
+    bool ok=f_read(&fh,&m,sizeof(m),&n)==FR_OK && n==sizeof(m);
+    f_close(&fh);
+    if(!ok || !firmware_update::valid(m,false))return false;
+    if(f_stat(path,&info)!=FR_OK || info.fsize!=m.size || f_open(&fh,path,FA_READ)!=FR_OK)return false;
+    uint8_t manifest_buffer[512];uint32_t crc=0,total=0;
+    while(true){
+        if(f_read(&fh,manifest_buffer,sizeof(manifest_buffer),&n)!=FR_OK){ok=false;break;}
+        if(!n)break;
+        crc=firmware_update::crc32(crc,manifest_buffer,n);total+=n;
+    }
+    f_close(&fh);return ok && total==m.size && crc==m.crc;
+}
+
 // main entry point to the flash-from-sd-card functionality; called
 // from the bootloader main function
 bool flash_from_sd()
@@ -351,46 +375,69 @@ bool flash_from_sd()
     ABinFlasher *flasher = nullptr;
 
     FILINFO info;
-    if (f_stat(abin_path, &info) != FR_OK) {
+    FRESULT image_result = f_stat(abin_path, &info);
+    if (image_result == FR_NO_FILE) {
+        // Recover only on definite absence, never on an SD I/O error.
+        const char* recovery = flash_abin_path;
+        FRESULT recovery_result = f_stat(recovery, &info);
+        if (recovery_result == FR_NO_FILE) {
+            recovery = verify_abin_path;
+            recovery_result = f_stat(recovery, &info);
+        }
+        if (recovery_result != FR_OK || f_rename(recovery, abin_path) != FR_OK) goto out;
+    } else if (image_result != FR_OK) {
+        goto out;
+    }
+    if (!validate_release_manifest(abin_path)) {
+        log_update_event("failure: release manifest size/CRC; image retained");
         goto out;
     }
 
     log_update_event("attempt: found %s size=%lu", abin_path, (unsigned long)info.fsize);
 
-    f_unlink(verify_abin_path);
-    f_unlink(flash_abin_path);
-
-    // rename the file so we only ever attempt to flash from it once:
+    // Never overwrite or delete another recoverable image. Ambiguous or failed
+    // SD operations stop the attempt, leaving every copy available for recovery.
+    if (f_stat(verify_abin_path, &info) != FR_NO_FILE ||
+        f_stat(flash_abin_path, &info) != FR_NO_FILE) {
+        log_update_event("failure: recovery path occupied or unreadable");
+        goto out;
+    }
     if (f_rename(abin_path, verify_abin_path) != FR_OK) {
         log_update_event("failure: rename %s to verify path failed", abin_path);
-        return false;
+        goto out;
     }
 
     verifier = new ABinVerifier{verify_abin_path};
     if (!verifier->run()) {
         log_update_event("failure: verify failed");
-        f_unlink(verify_abin_path);
+        // Verification can fail from a temporary SD read error. Keep the copy.
         goto out;
     }
     log_update_event("verify: ok");
 
-    // rename the file so we only ever attempt to flash from it once:
+    // Retain this filename until programming has completed successfully.
     if (f_rename(verify_abin_path, flash_abin_path) != FR_OK) {
         log_update_event("failure: rename verify to flash path failed");
-        f_unlink(verify_abin_path);
-        return false;
+        goto out;
     }
 
     flasher = new ABinFlasher{flash_abin_path};
     if (!flasher->run()) {
-        log_update_event("failure: flash failed");
-        f_unlink(flash_abin_path);
+        log_update_event("failure: flash failed; file retained for recovery");
         goto out;
     }
 
+    // Publish the applied version before removing the recoverable image.
+    if(f_stat(firmware_update::CoreMeta,&info)==FR_OK) {
+        f_unlink("/APM/UPDATE/core.installed");
+        if(f_rename(firmware_update::CoreMeta,"/APM/UPDATE/core.installed")!=FR_OK) {
+            log_update_event("failure: installed version marker; image retained");
+            goto out;
+        }
+    }
     if (f_unlink(flash_abin_path) != FR_OK) {
         log_update_event("failure: flashed but could not delete %s", flash_abin_path);
-        return false;
+        goto out;
     }
     log_update_event("success: flashed and deleted update file");
 

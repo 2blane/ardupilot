@@ -1,3 +1,4 @@
+#include "AC_DroneShowManager_Firmware.h"
 #include "AC_DroneShowManager.h"
 
 #include <string.h>
@@ -655,6 +656,9 @@ void AC_DroneShowManager::_update_lights()
         light_signal_affected_by_brightness_setting = false;
     }
 
+    if (DroneShowFirmware::update_led(color.red,color.green,color.blue)) {
+        pulse=0;pattern=255;light_signal_affected_by_brightness_setting=false;enhance_brightness=false;
+    }
     if (pulse > 0) {
         // "Pulsating", "breathing" light pattern. Modulate intensity with a
         // sine wave.

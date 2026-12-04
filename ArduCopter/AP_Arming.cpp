@@ -1,4 +1,5 @@
 #include "Copter.h"
+#include <AC_DroneShowManager/AC_DroneShowManager_Firmware.h>
 
 #pragma GCC diagnostic push
 #if defined(__clang__)
@@ -16,6 +17,7 @@ bool AP_Arming_Copter::pre_arm_checks(bool display_failure)
 //  return true if the checks pass successfully
 bool AP_Arming_Copter::run_pre_arm_checks(bool display_failure)
 {
+    if(DroneShowFirmware::update_pending()) {check_failed(display_failure,"Firmware update in progress");return false;}
     // exit immediately if already armed
     if (copter.motors->armed()) {
         return true;
@@ -566,6 +568,7 @@ bool AP_Arming_Copter::alt_checks(bool display_failure)
 //  has side-effect that logging is started
 bool AP_Arming_Copter::arm_checks(AP_Arming::Method method)
 {
+    if(DroneShowFirmware::update_pending()) {check_failed(true,"Firmware update in progress");return false;}
     const auto &ahrs = AP::ahrs();
 
     // always check if inertial nav has started and is ready
@@ -654,6 +657,7 @@ bool AP_Arming_Copter::arm_checks(AP_Arming::Method method)
 // mandatory checks that will be run if ARMING_CHECK is zero or arming forced
 bool AP_Arming_Copter::mandatory_checks(bool display_failure)
 {
+    if(DroneShowFirmware::update_pending()) {check_failed(display_failure,"Firmware update in progress");return false;}
     // call mandatory gps checks and update notify status because regular gps checks will not run
     bool result = mandatory_gps_checks(display_failure);
     AP_Notify::flags.pre_arm_gps_check = result;

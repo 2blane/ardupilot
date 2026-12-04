@@ -228,8 +228,15 @@ void GCS_MAVLINK::ftp_worker(void) {
                 case FTP_OP::ResetSessions:
                     // we already handled this, just listed for completeness
                     if (ftp.fd != -1) {
-                        AP::FS().close(ftp.fd);
+                        // FATFS close flushes buffered data and directory metadata.
+                        // Never acknowledge a staged image whose flush failed.
+                        const int close_result = AP::FS().close(ftp.fd);
                         ftp.fd = -1;
+                        if (close_result != 0) {
+                            ftp.current_session = -1;
+                            ftp_error(reply, FTP_ERROR::FailErrno);
+                            break;
+                        }
                     }
                     ftp.current_session = -1;
                     reply.opcode = FTP_OP::Ack;

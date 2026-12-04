@@ -1,5 +1,10 @@
 # Build Notes
 
+Call the following to build and upload the Darwin Firmware API a new version
+```
+./buildStarboundUpload "New firmware update"
+```
+
 ## Current board revision
 
 The board has no separate Wi-Fi module or HM-TRP radio. Its serial mapping is:
@@ -145,6 +150,18 @@ stm32flash -w build/Starbound/bin/arducopter_with_bl.hex -v -g 0x08000000 -R -i 
 darwincli firmware upload 2 build/Starbound/bin/arducopter_with_bl.hex "New firmware update"
 ```
 
+To clean, rebuild the bootloader and Copter firmware, generate the combined
+BIN, and upload both update formats in one command:
+```sh
+./buildStarboundUpload "New firmware update"
+```
+The description is optional and defaults to `New firmware update`. The script
+uploads `arducopter_with_bl.hex` to Darwin firmwareID **2**, then
+`arducopter.abin` to firmwareID **12**, using your existing `darwincli` login.
+Have `darwincli`, `arm-none-eabi-objcopy`, and `md5sum` on your PATH along with
+the normal build toolchain. It stops on failures; if the second upload fails,
+the first upload has already been published.
+
 ## Docker Build
 To build for our drone run the following inside the main directory.
 
@@ -191,3 +208,17 @@ To make a custom build of Ardupilot for a new board use the following steps:
 
 # CAN'T SAVE PARAMATERS
 We found a line in the parameters file that if in the firmware defaults.parm it won't allow you to save parameters. The line we found was `FORMAT_VERSION,120` and this needs to be removed.
+
+## Managed Wi-Fi update bootstrap
+
+Install the newly built `build/Starbound/bin/arducopter_with_bl.hex` once to
+bootstrap the staging command and bootloader recovery support. Managed core
+updates subsequently use `arducopter.abin`; screen updates use a compact merged
+ESP image at offset zero. Darwin release lookup runs in the screen project's
+resolver: core ABIN ID 12, screen v1 ID 5, screen v2 ID 11.
+
+`SHOW_CORE_VER` / `SHOW_SCR_VER` record successful managed release numbers
+(0 = unknown); `SHOW_SCR_TYPE` defaults to 2. During screen programming the main
+LED breathes blue, then flashes green twice on success. ELRS is not automatically
+updated. Full protocol, SD paths, recovery behavior and acceptance checks are in
+`../Screen/WIFI_UPDATES.md`.

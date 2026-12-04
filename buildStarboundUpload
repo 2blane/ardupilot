@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# Build Starbound firmware and publish the factory and SD-update images to Darwin.
+set -euo pipefail
+
+if [[ ${1:-} == --help || ${1:-} == -h ]]; then
+    echo "Usage: $0 [release description]"
+    echo "Builds Starbound and uploads HEX to firmwareID 2 and ABIN to firmwareID 12."
+    exit 0
+fi
+if (( $# > 1 )); then
+    echo "Pass the release description as one quoted argument." >&2
+    exit 2
+fi
+description=${1:-New firmware update}
+
+repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+cd "$repo_root"
+
+for tool in darwincli arm-none-eabi-objcopy md5sum; do
+    if ! command -v "$tool" >/dev/null 2>&1; then
+        echo "Required command is missing from PATH: $tool" >&2
+        exit 1
+    fi
+done
+
+bootloader_log=$(mktemp)
+trap 'rm -f "$bootloader_log"' EXIT
+
+echo "Cleaning and building the Starbound bootloader..."
+./waf distclean
+Tools/scripts/build_bootloaders.py Starbound | tee "$bootloader_log"
+# build_bootloaders.py currently exits successfully even when a board fails.
+if grep -q '^Failed boards:' "$bootloader_log"; then
+    echo "Starbound bootloader build failed; stopping before firmware upload." >&2
+    exit 1
+fi
+
+echo "Building Starbound Copter firmware..."
+./waf configure --board Starbound
+./waf copter
+
+hex=build/Starbound/bin/arducopter_with_bl.hex
+bin=build/Starbound/bin/arducopter_with_bl.bin
+abin=build/Starbound/bin/arducopter.abin
+for artifact in "$hex" "$abin"; do
+    if [[ ! -s "$artifact" ]]; then
+        echo "Missing or empty build output: $artifact" >&2
+        exit 1
+    fi
+done
+arm-none-eabi-objcopy -I ihex -O binary "$hex" "$bin"
+
+echo "Uploading $hex to Darwin firmwareID 2..."
+darwincli firmware upload 2 "$hex" "$description"
+echo "Uploaded firmwareID 2. Uploading $abin to Darwin firmwareID 12..."
+if ! darwincli firmware upload 12 "$abin" "$description"; then
+    echo "Upload failed for firmwareID 12; firmwareID 2 was already uploaded." >&2
+    exit 1
+fi
+echo "Uploaded Starbound firmware to Darwin firmwareIDs 2 and 12."

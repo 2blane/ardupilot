@@ -586,6 +586,9 @@ private:
         // Start time in GPS time of week (seconds), as set by the user in a parameter.
         // Used only when time_sync_mode == TimeSyncMode_GPS
         AP_Int32 start_time_gps_sec;
+        AP_Int32 screen_version;
+        AP_Int32 core_version;
+        AP_Int8 screen_variant;
 
         // Latitude of drone show coordinate system, in 1e-7 degrees, as set in the parameters by the user
         AP_Int32 origin_lat;

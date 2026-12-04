@@ -324,11 +324,23 @@ esp_loader_error_t esp_loader_flash_detect_size(uint32_t *flash_size)
     for (size_t i = 0; i < sizeof(size_mapping) / sizeof(size_mapping[0]); i++) {
         if (size_id == size_mapping[i].id) {
             *flash_size = size_mapping[i].size;
+            s_target_flash_size = *flash_size;
             return ESP_LOADER_SUCCESS;
         }
     }
 
     return ESP_LOADER_ERROR_UNSUPPORTED_CHIP;
+}
+
+/* Explicit capacity for boards with a known fitted flash part. Never called
+ * automatically by generic detection; the board programmer owns this choice. */
+esp_loader_error_t esp_loader_set_flash_size(uint32_t flash_size)
+{
+    if (s_target == ESP_UNKNOWN_CHIP) return ESP_LOADER_ERROR_INVALID_TARGET;
+    if (flash_size < 256U * 1024U || flash_size > 16U * 1024U * 1024U ||
+        (flash_size & (flash_size - 1U)) != 0U) return ESP_LOADER_ERROR_INVALID_PARAM;
+    s_target_flash_size = flash_size;
+    return ESP_LOADER_SUCCESS;
 }
 
 static esp_loader_error_t init_flash_params(void)
@@ -343,7 +355,11 @@ static esp_loader_error_t init_flash_params(void)
 
 #ifndef SERIAL_FLASHER_INTERFACE_SDIO
     loader_port_start_timer(DEFAULT_TIMEOUT);
-    RETURN_ON_ERROR(loader_spi_parameters(s_target_flash_size));
+    esp_loader_error_t params_err = loader_spi_parameters(s_target_flash_size);
+    if (params_err != ESP_LOADER_SUCCESS) {
+        loader_port_debug_print("SPI_SET_PARAMS failed before erase");
+        return params_err;
+    }
 #endif
 
     return ESP_LOADER_SUCCESS;
@@ -372,7 +388,11 @@ esp_loader_error_t esp_loader_flash_start(uint32_t offset, uint32_t image_size, 
     const uint32_t blocks_to_write = (image_size + block_size - 1) / block_size;
 
     loader_port_start_timer(timeout_per_mb(erase_size, ERASE_FLASH_TIMEOUT_PER_MB));
-    return loader_flash_begin_cmd(offset, erase_size, block_size, blocks_to_write, encryption_in_cmd);
+    esp_loader_error_t begin_err = loader_flash_begin_cmd(offset, erase_size, block_size, blocks_to_write, encryption_in_cmd);
+    if (begin_err != ESP_LOADER_SUCCESS) {
+        loader_port_debug_print("FLASH_BEGIN erase/start failed");
+    }
+    return begin_err;
 }
 
 
@@ -850,6 +870,21 @@ esp_loader_error_t esp_loader_change_transmission_rate(uint32_t transmission_rat
     loader_port_start_timer(DEFAULT_TIMEOUT);
 
     return loader_change_baudrate_cmd(transmission_rate, 0);
+}
+
+/* Verify the new link before issuing an erase or write command. */
+esp_loader_error_t esp_loader_change_transmission_rate_verified(uint32_t rate)
+{
+    uint32_t expected = 0, actual = 0;
+    RETURN_ON_ERROR(esp_loader_read_register(0x40001000U, &expected));
+    RETURN_ON_ERROR(esp_loader_change_transmission_rate(rate));
+    RETURN_ON_ERROR(loader_port_change_transmission_rate(rate));
+    loader_port_delay_ms(50);
+    for (unsigned i = 0; i < 16; ++i) {
+        RETURN_ON_ERROR(esp_loader_read_register(0x40001000U, &actual));
+        if (actual != expected) return ESP_LOADER_ERROR_INVALID_RESPONSE;
+    }
+    return ESP_LOADER_SUCCESS;
 }
 #endif /* SERIAL_FLASHER_INTERFACE_SDIO */
 

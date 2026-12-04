@@ -358,7 +358,23 @@ const AP_Param::GroupInfo AC_DroneShowManager::var_info[] = {
     // @User: Standard
     AP_GROUPINFO("BFENCE_ACT", 31, AC_DroneShowManager, bubble_fence._params.action, 1),
 
-    // Currently used max parameter ID: 32; update this if you add more parameters.
+    // @Param: SCR_VER
+    // @DisplayName: Installed screen firmware release
+    // @Description: Darwin release confirmed after verified screen programming.
+    // @User: Advanced
+    AP_GROUPINFO("SCR_VER", 33, AC_DroneShowManager, _params.screen_version, 0),
+    // @Param: CORE_VER
+    // @DisplayName: Installed core firmware release
+    // @Description: Darwin release confirmed by the SD bootloader installer.
+    // @User: Advanced
+    AP_GROUPINFO("CORE_VER", 34, AC_DroneShowManager, _params.core_version, 0),
+    // @Param: SCR_TYPE
+    // @DisplayName: Screen hardware version
+    // @Description: Screen hardware version. Defaults to v2.
+    // @Values: 1:v1 SH8601Z0,2:v2 CO5300
+    // @User: Advanced
+    AP_GROUPINFO("SCR_TYPE", 35, AC_DroneShowManager, _params.screen_variant, 2),
+    // Currently used max parameter ID: 35; update this if you add more parameters.
     // Note that the max parameter ID may appear in the middle of the above list.
 
     AP_GROUPEND
@@ -861,6 +877,9 @@ MAV_RESULT AC_DroneShowManager::handle_command_int_packet(const mavlink_command_
     switch (packet.command) {
 
     case MAV_CMD_USER_1: {
+        if (packet.param1 >= 10 && packet.param1 <= 20) {
+            return DroneShowFirmware::update_command(packet, msg);
+        }
         // param1: command code
         // remaining params depend on param1
         if (is_zero(packet.param1)) {
@@ -1432,6 +1451,7 @@ void AC_DroneShowManager::stop_if_running()
 
 void AC_DroneShowManager::update()
 {
+    DroneShowFirmware::service_updates();
     static bool main_cycle = true;
 
     if (main_cycle) {

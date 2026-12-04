@@ -27,7 +27,7 @@
 #endif
 
 #ifndef MD5_ENABLED
-#define MD5_ENABLED 0
+#define MD5_ENABLED 1
 #endif
 
 #ifdef __cplusplus
@@ -310,6 +310,11 @@ esp_loader_error_t esp_loader_flash_deflate_finish(bool reboot);
   *     - ESP_LOADER_ERROR_UNSUPPORTED_FUNC The target chip is running in secure download mode
   */
 esp_loader_error_t esp_loader_flash_detect_size(uint32_t *flash_size);
+
+/* Set a board-confirmed capacity after connecting; generic detection is preferred. */
+esp_loader_error_t esp_loader_change_transmission_rate_verified(uint32_t rate);
+
+esp_loader_error_t esp_loader_set_flash_size(uint32_t flash_size);
 #endif /* SERIAL_FLASHER_INTERFACE_SPI */
 
 #if (defined SERIAL_FLASHER_INTERFACE_UART) || (defined SERIAL_FLASHER_INTERFACE_USB)
