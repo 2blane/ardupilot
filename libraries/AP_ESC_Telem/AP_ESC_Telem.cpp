@@ -486,6 +486,21 @@ void AP_ESC_Telem::update_telem_data(const uint8_t esc_index, const AP_ESC_Telem
     _telem_data[esc_index].last_update_ms = AP_HAL::millis();
 }
 
+bool AP_ESC_Telem::get_max_error_rate(float &rate, uint32_t &valid_mask) const
+{
+    rate=0; valid_mask=0;
+    const uint32_t now=AP_HAL::micros();
+    for (uint8_t i=0; i<MIN(ESC_TELEM_MAX_ESCS,32); ++i) {
+        const auto &rpm=_rpm_data[i];
+        const float value=rpm.error_rate;
+        if (rpm.data_valid && rpm_data_within_timeout(rpm,now,ESC_RPM_DATA_TIMEOUT_US) &&
+            !isnan(value) && !isinf(value) && value>=0 && value<=100) {
+            rate=MAX(rate,value); valid_mask|=1UL<<i;
+        }
+    }
+    return valid_mask!=0;
+}
+
 // record an update to the RPM together with timestamp, this allows the notch values to be slewed
 // this should be called by backends when new telemetry values are available
 void AP_ESC_Telem::update_rpm(const uint8_t esc_index, const float new_rpm, const float error_rate)

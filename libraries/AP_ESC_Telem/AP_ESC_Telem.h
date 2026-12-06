@@ -92,6 +92,8 @@ public:
         return _telem_data[esc_index].last_update_ms;
     }
 
+    bool get_max_error_rate(float &rate, uint32_t &valid_mask) const;
+
     // send telemetry data to mavlink
     void send_esc_telemetry_mavlink(uint8_t mav_chan);
 

@@ -1,4 +1,5 @@
 #pragma once
+#include "StarboundHealth.h"
 
 /// @file   AC_DroneShowManager.h
 /// @brief  Drone show state management library
@@ -589,6 +590,8 @@ private:
         AP_Int32 screen_version;
         AP_Int32 core_version;
         AP_Int8 screen_variant;
+        AP_Float vibration_warning_threshold;
+        AP_Int8 esc_warning_threshold;
 
         // Latitude of drone show coordinate system, in 1e-7 degrees, as set in the parameters by the user
         AP_Int32 origin_lat;
@@ -861,6 +864,12 @@ private:
     // a good GPS fix.
     uint32_t _get_gps_synced_timestamp_in_millis_for_lights() const;
     static uint64_t _get_gps_timestamp_usec();
+    void _update_health();
+    void _send_health(mavlink_channel_t chan) const;
+    StarboundHealth::Warning _vibe_warning{}, _esc_warning{};
+    uint8_t _health_packet[16]{};
+    uint32_t _health_updated_ms=0;
+    mutable uint32_t _health_sent_ms[MAVLINK_COMM_NUM_BUFFERS]{};
 
     // Handles a generic MAVLink DATA* message from the ground station.
     bool _handle_custom_data_message(uint8_t type, void* data, uint8_t length);

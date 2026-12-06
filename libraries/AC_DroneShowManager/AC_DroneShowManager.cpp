@@ -375,7 +375,19 @@ const AP_Param::GroupInfo AC_DroneShowManager::var_info[] = {
     // @Values: 1:v1 SH8601Z0,2:v2 CO5300
     // @User: Advanced
     AP_GROUPINFO("SCR_TYPE", 35, AC_DroneShowManager, _params.screen_variant, 2),
-    // Currently used max parameter ID: 35; update this if you add more parameters.
+    // @Param: MAX_VIBE
+    // @DisplayName: Vibration warning threshold
+    // @Description: Maximum vibration across healthy accelerometers in m/s/s. Warn after 1 second; clear below 80 percent for 3 seconds. Zero disables warning.
+    // @Range: 0 100
+    // @User: Advanced
+    AP_GROUPINFO("MAX_VIBE", 36, AC_DroneShowManager, _params.vibration_warning_threshold, 30),
+    // @Param: MAX_ERR
+    // @DisplayName: ESC telemetry error warning threshold
+    // @Description: Warn on sustained ESC telemetry error percentage when fresh RPM telemetry is available. Zero disables warning; no telemetry is unknown, not healthy.
+    // @Range: 0 100
+    // @User: Advanced
+    AP_GROUPINFO("MAX_ERR", 37, AC_DroneShowManager, _params.esc_warning_threshold, 10),
+    // Currently used max parameter ID: 37; update this if you add more parameters.
     // Note that the max parameter ID may appear in the middle of the above list.
 
     AP_GROUPEND
@@ -1263,6 +1275,9 @@ void AC_DroneShowManager::send_drone_show_status(const mavlink_channel_t chan) c
      */
     flags3 = _boot_count & 0x03;
     flags3 |= (static_cast<uint8_t>(get_authorization_scope()) & 0x03) << 2;
+    // Match current Skybrush warning bits without changing Starbound extension bytes.
+    if (_vibe_warning.active) flags3 |= (1 << 5);
+    if (_esc_warning.active) flags3 |= (1 << 6);
     if (!_is_at_expected_position()) {
         flags3 |= (1 << 7);
     }
@@ -1377,6 +1392,8 @@ void AC_DroneShowManager::send_drone_show_status(const mavlink_channel_t chan) c
         packet
     );
 
+    _send_health(chan);
+
     // Broadcast RSSI extension. The receiver reports RSSI as a positive dBm
     // magnitude in RADIO_STATUS; retain it across sparse RF traffic and send
     // the signed value separately from the mode/link-quality extension.
@@ -1467,6 +1484,7 @@ void AC_DroneShowManager::update()
         _check_events();
         _check_radio_failsafe();
         _update_preflight_check_result();
+        _update_health();
         _update_lights();
     } else {
         _repeat_last_rgb_led_command();
