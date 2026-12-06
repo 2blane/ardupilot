@@ -20,6 +20,7 @@
 #include <skybrush/skybrush.h>
 
 #include "DroneShow_Constants.h"
+#include "DroneShow_Timing.h"
 #include "DroneShowLEDFactory.h"
 
 extern const AP_HAL::HAL &hal;
@@ -793,6 +794,13 @@ void AC_DroneShowManager::get_distance_from_desired_position(Vector3f& vec) cons
     }
 }
 
+uint64_t AC_DroneShowManager::_get_gps_timestamp_usec()
+{
+    // Shared by trajectory and light evaluation; only called on the main loop.
+    static uint64_t last_gps_time_usec = 0;
+    return DroneShowTiming::monotonic_gps_usec(AP::gps().time_epoch_usec(), last_gps_time_usec);
+}
+
 // returns the elapsed time since the start of the show, in microseconds
 int64_t AC_DroneShowManager::get_elapsed_time_since_start_usec() const
 {
@@ -801,7 +809,7 @@ int64_t AC_DroneShowManager::get_elapsed_time_since_start_usec() const
     // AP::gps().time_epoch_usec() is smart enough to handle the case when
     // the GPS fix was lost so no need to worry about loss of GPS fix here.
     if (uses_gps_time_for_show_start()) {
-        now = AP::gps().time_epoch_usec();
+        now = _get_gps_timestamp_usec();
         reference = _start_time_unix_usec;
     } else {
         now = AP_HAL::micros64();
@@ -1522,19 +1530,10 @@ void AC_DroneShowManager::_check_changes_in_parameters()
 
         if (last_seen_start_time_gps_sec >= 0) {
             start_time_gps_msec = last_seen_start_time_gps_sec * 1000;
-            if (AP::gps().time_week_ms() < start_time_gps_msec) {
-                // Interpret the given timestamp in the current GPS week as it is in
-                // the future even with the same GPS week number
-                _start_time_unix_usec = AP::gps().istate_time_to_epoch_ms(
-                    AP::gps().time_week(), start_time_gps_msec
-                ) * 1000ULL;
-            } else {
-                // Interpret the given timestamp in the next GPS week as it is in
-                // the past with the same GPS week number
-                _start_time_unix_usec = AP::gps().istate_time_to_epoch_ms(
-                    AP::gps().time_week() + 1, start_time_gps_msec
-                ) * 1000ULL;
-            }
+            const uint16_t week = DroneShowTiming::nearest_start_week(
+                AP::gps().time_week(), AP::gps().time_week_ms(), start_time_gps_msec);
+            _start_time_unix_usec = AP::gps().istate_time_to_epoch_ms(
+                week, start_time_gps_msec) * 1000ULL;
 
             if (_start_time_requested_by == StartTimeSource::NONE) {
                 _start_time_requested_by = StartTimeSource::PARAMETER;

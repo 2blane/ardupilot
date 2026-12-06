@@ -215,7 +215,7 @@ uint32_t AC_DroneShowManager::_get_gps_synced_timestamp_in_millis_for_lights() c
     // is too large for an uint32_t but it doesn't matter as we will truncate
     // the high bits.
     if (_is_gps_time_ok()) {
-        return AP::gps().time_epoch_usec() / 1000;
+        return _get_gps_timestamp_usec() / 1000;
     } else {
         return AP_HAL::millis();
     }

@@ -483,7 +483,7 @@ public:
 
     virtual uint64_t capabilities() const;
     uint16_t get_stream_slowdown_ms() const { return stream_slowdown_ms; }
-    uint8_t get_last_txbuf() const { return last_txbuf; }
+    bool last_txbuf_is_greater(uint8_t txbuf_limit) const;
 
     MAV_RESULT set_message_interval(uint32_t msg_id, int32_t interval_us);
 
@@ -807,6 +807,7 @@ private:
     uint16_t         stream_slowdown_ms;
     // last reported radio buffer percent available
     uint8_t          last_txbuf = 100;
+    uint32_t last_txbuf_ms = 0;
 
     // outbound ("deferred message") queue.
 
