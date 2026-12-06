@@ -213,6 +213,7 @@ bool Compass::_accept_calibration(uint8_t i)
             set_and_save_orientation(i, cal_report.orientation);
         }
 
+        sd_compass_calibration(i, false);
         if (!is_calibrating()) {
             AP_Notify::events.compass_cal_saved = 1;
         }
@@ -594,6 +595,7 @@ MAV_RESULT Compass::mag_cal_fixed_yaw(float yaw_deg, uint8_t compass_mask,
         Vector3f zero{0,0,0};
         set_and_save_offdiagonals(i, zero);
 #endif
+        sd_compass_calibration(i, false);
     }
 
     return MAV_RESULT_ACCEPTED;

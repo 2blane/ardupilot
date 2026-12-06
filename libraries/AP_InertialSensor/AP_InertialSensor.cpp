@@ -1,6 +1,7 @@
 #include <assert.h>
 
 #include "AP_InertialSensor.h"
+#include <AP_CalibrationBackup/AP_CalibrationBackup.h>
 
 #if AP_INERTIALSENSOR_ENABLED
 
@@ -835,6 +836,9 @@ bool AP_InertialSensor::register_accel(uint8_t &instance, uint16_t raw_sample_ra
         _accel_id(_accel_count).save();
 #endif
 
+    // Restore live correction/trim before the backend starts sampling. Do not
+    // use the manual-calibration save path, which requires a further reboot.
+    sd_accel_calibration(_accel_count, true);
     instance = _accel_count++;
     return true;
 }
@@ -2361,6 +2365,11 @@ void AP_InertialSensor::_acal_save_calibrations()
         _new_trim = false;  //we have either got faulty level during acal or highly misaligned accelerometers
     }
 
+    for (uint8_t i=0; i<_accel_count; i++) {
+        if (_accel_calibrator[i].get_status() == ACCEL_CAL_SUCCESS) {
+            sd_accel_calibration(i, false);
+        }
+    }
     _accel_cal_requires_reboot = true;
 }
 
@@ -2585,6 +2594,7 @@ MAV_RESULT AP_InertialSensor::simple_accel_cal()
         // force trim to zero
         AP::ahrs().set_trim(Vector3f(0, 0, 0));
 #endif
+        for (uint8_t k=0; k<num_accels; k++) sd_accel_calibration(k, false);
     } else {
         DEV_PRINTF("\nFAILED\n");
         // restore old values
@@ -2733,3 +2743,47 @@ AP_InertialSensor &ins()
 };
 
 #endif  // AP_INERTIALSENSOR_ENABLED
+
+#if AP_INERTIALSENSOR_ENABLED
+void AP_InertialSensor::sd_accel_calibration(uint8_t i, bool restore)
+{
+#if AP_CALIBRATION_BACKUP_ENABLED
+    using namespace AP_CalibrationBackup;
+    const uint32_t id = uint32_t(_accel_id(i).get());
+    bool calibrated = _accel_id_ok[i] && !_accel_offset(i).get().is_zero() &&
+        !_accel_scale(i).get().is_zero();
+    Payload p{};
+    if (!calibrated && restore && load(Kind::Accel, id, p)) {
+        _accel_offset(i).set(Vector3f(p.value[0], p.value[1], p.value[2]));
+        _accel_scale(i).set(Vector3f(p.value[3], p.value[4], p.value[5]));
+        _accel_offset(i).save(true);
+        _accel_scale(i).save(true);
+#if HAL_INS_TEMPERATURE_CAL_ENABLE
+        caltemp_accel(i).set_and_save(p.value[6]);
+#endif
+#if AP_AHRS_ENABLED
+        if (i == 0) AP::ahrs().set_trim(Vector3f(p.value[7], p.value[8], p.value[9]));
+#endif
+        // Commit sensor identity after the calibration values, even at defaults.
+        _accel_id(i).save(true);
+        _accel_id_ok[i] = true;
+        GCS_SEND_TEXT(MAV_SEVERITY_INFO, "Accel %u calibration restored from SD", unsigned(i+1));
+        return;
+    }
+    if (!calibrated) return; // Never replace a good backup with a failed calibration.
+    const Vector3f &offset = _accel_offset(i).get(), &scale = _accel_scale(i).get();
+    for (uint8_t j=0; j<3; j++) { p.value[j] = offset[j]; p.value[j+3] = scale[j]; }
+#if HAL_INS_TEMPERATURE_CAL_ENABLE
+    p.value[6] = caltemp_accel(i).get();
+#endif
+#if AP_AHRS_ENABLED
+    const Vector3f &trim = _new_trim ? _trim_rad : AP::ahrs().get_trim();
+    for (uint8_t j=0; j<3; j++) p.value[j+7] = trim[j];
+#endif
+    if (!save(Kind::Accel, id, p)) {
+        GCS_SEND_TEXT(MAV_SEVERITY_WARNING, "Accel %u SD calibration backup failed", unsigned(i+1));
+    }
+#endif
+}
+
+#endif // AP_INERTIALSENSOR_ENABLED

@@ -489,6 +489,7 @@ private:
 
     // save gyro calibration values to eeprom
     void _save_gyro_calibration();
+    void sd_accel_calibration(uint8_t instance, bool restore);
 
     // Logging function
     void Write_IMU_instance(const uint64_t time_us, const uint8_t imu_instance) const;

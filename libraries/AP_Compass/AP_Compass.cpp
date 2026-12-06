@@ -1,4 +1,5 @@
 #include <AP_HAL/AP_HAL.h>
+#include <AP_CalibrationBackup/AP_CalibrationBackup.h>
 #if CONFIG_HAL_BOARD == HAL_BOARD_LINUX
 #include <AP_HAL_Linux/I2CDevice.h>
 #endif
@@ -826,11 +827,13 @@ void Compass::init()
         _detect_backends();
     }
 
+#if !AP_CALIBRATION_BACKUP_ENABLED
     if (_compass_count != 0) {
         // get initial health status
         hal.scheduler->delay(100);
         read();
     }
+#endif
     // set the dev_id to 0 for undetected compasses, to make it easier
     // for users to see how many compasses are detected. We don't do a
     // set_and_save() as the user may have temporarily removed the
@@ -847,8 +850,22 @@ void Compass::init()
     AP::ahrs().update_orientation();
 #endif
 
+#if AP_CALIBRATION_BACKUP_ENABLED
+    // Load live corrections before startup samples and EKF initialization.
+    // Loading existing calibration must not set/clear manual-cal reboot flags.
+    for (uint8_t i=0; i<get_count(); i++) sd_compass_calibration(i, true);
+#endif
     init_done = true;
     suppress_devid_save = false;
+#if AP_CALIBRATION_BACKUP_ENABLED
+    if (_compass_count != 0) {
+        // read() requires init_done. Drain detection-time samples, then gather
+        // fresh samples with restored corrections during the normal boot delay.
+        read();
+        hal.scheduler->delay(100);
+        read();
+    }
+#endif
 }
 
 #if COMPASS_MAX_INSTANCES > 1 || COMPASS_MAX_UNREG_DEV
@@ -2235,4 +2252,56 @@ Compass &compass()
     return *Compass::get_singleton();
 }
 
+}
+
+void Compass::sd_compass_calibration(uint8_t i, bool restore)
+{
+#if AP_CALIBRATION_BACKUP_ENABLED
+    using namespace AP_CalibrationBackup;
+    const StateIndex index = _get_state_id(Priority(i));
+    if (index >= COMPASS_MAX_INSTANCES) return;
+    auto &state = _state[index];
+    const uint32_t id = uint32_t(state.detected_dev_id);
+    if (!state.registered || id == 0) return;
+    Payload p{};
+    const bool calibrated = restore ? configured(i) :
+        (!state.offset.get().is_zero() && uint32_t(state.dev_id.get()) == id);
+    if (!calibrated) {
+        if (!restore || !load(Kind::Compass, id, p)) return;
+        // A changed installation (internal/external) needs a new calibration.
+        if (int(p.value[11]) != state.external.get()) return;
+        state.offset.set(Vector3f(p.value[0], p.value[1], p.value[2]));
+        state.offset.save(true);
+#if AP_COMPASS_DIAGONALS_ENABLED
+        state.diagonals.set(Vector3f(p.value[3], p.value[4], p.value[5]));
+        state.offdiagonals.set(Vector3f(p.value[6], p.value[7], p.value[8]));
+        state.diagonals.save(true);
+        state.offdiagonals.save(true);
+#endif
+        state.scale_factor.set(p.value[9]);
+        state.scale_factor.save(true);
+        state.orientation.set(int8_t(p.value[10]));
+        state.orientation.save(true);
+        state.dev_id.set(id);
+        state.dev_id.save(true);
+        state.expected_dev_id = id;
+        GCS_SEND_TEXT(MAV_SEVERITY_INFO, "Compass %u calibration restored from SD", unsigned(i+1));
+        return;
+    }
+    for (uint8_t j=0; j<3; j++) {
+        p.value[j] = state.offset.get()[j];
+#if AP_COMPASS_DIAGONALS_ENABLED
+        p.value[j+3] = state.diagonals.get()[j];
+        p.value[j+6] = state.offdiagonals.get()[j];
+#else
+        p.value[j+3] = 1;
+#endif
+    }
+    p.value[9] = state.scale_factor.get();
+    p.value[10] = state.orientation.get();
+    p.value[11] = state.external.get();
+    if (!save(Kind::Compass, id, p)) {
+        GCS_SEND_TEXT(MAV_SEVERITY_WARNING, "Compass %u SD calibration backup failed", unsigned(i+1));
+    }
+#endif
 }

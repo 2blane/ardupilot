@@ -529,6 +529,8 @@ private:
     // throttle expressed as a percentage from 0 ~ 1.0, used for motor compensation
     float       _thr;
 
+    void sd_compass_calibration(uint8_t instance, bool restore);
+
     struct mag_state {
         AP_Int8     external;
         bool        healthy;

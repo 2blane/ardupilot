@@ -147,6 +147,9 @@ PD2 SDMMC1_CMD SDMMC1
 
 define HAL_STORAGE_SIZE 32768
 
+# Recover sensor calibration from board-bound SD records after a parameter erase.
+define AP_CALIBRATION_BACKUP_ENABLED 1
+
 # use last 2 pages for flash storage
 # H743 has 16 pages of 128k each
 STORAGE_FLASH_PAGE 14
