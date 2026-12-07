@@ -395,6 +395,8 @@ public:
 
     // Handles a MAVLink message forwarded to the drone show manager by the central MAVLink handler
     bool handle_message(const mavlink_message_t& msg) WARN_IF_UNUSED;
+    bool handle_fleet_envelope(const mavlink_message_t& msg, mavlink_message_t& inner);
+    void handle_fleet_ack(const mavlink_message_t& msg);
 
     // Caches Starbound ELRS mode and link quality from its dedicated MAVLink port.
     void handle_elrs_radio_status(const mavlink_message_t& msg,
@@ -589,6 +591,7 @@ private:
         AP_Int32 start_time_gps_sec;
         AP_Int32 screen_version;
         AP_Int32 core_version;
+        AP_Int32 fleet_id;
         AP_Int8 screen_variant;
         AP_Float vibration_warning_threshold;
         AP_Int8 esc_warning_threshold;
@@ -870,6 +873,10 @@ private:
     uint8_t _health_packet[16]{};
     uint32_t _health_updated_ms=0;
     mutable uint32_t _health_sent_ms[MAVLINK_COMM_NUM_BUFFERS]{};
+    void _send_fleet(mavlink_channel_t chan) const;
+    mutable uint32_t _fleet_sent_ms[MAVLINK_COMM_NUM_BUFFERS]{};
+    uint16_t _fleet_elrs_id=0;
+    uint32_t _fleet_elrs_ack_ms=0;
 
     // Handles a generic MAVLink DATA* message from the ground station.
     bool _handle_custom_data_message(uint8_t type, void* data, uint8_t length);

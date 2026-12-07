@@ -387,6 +387,9 @@ const AP_Param::GroupInfo AC_DroneShowManager::var_info[] = {
     // @Range: 0 100
     // @User: Advanced
     AP_GROUPINFO("MAX_ERR", 37, AC_DroneShowManager, _params.esc_warning_threshold, 10),
+
+    // Assigned by the fleet authority; zero means not provisioned.
+    AP_GROUPINFO("FLEET_ID", 38, AC_DroneShowManager, _params.fleet_id, 0),
     // Currently used max parameter ID: 37; update this if you add more parameters.
     // Note that the max parameter ID may appear in the middle of the above list.
 
@@ -1393,6 +1396,7 @@ void AC_DroneShowManager::send_drone_show_status(const mavlink_channel_t chan) c
     );
 
     _send_health(chan);
+    _send_fleet(chan);
 
     // Broadcast RSSI extension. The receiver reports RSSI as a positive dBm
     // magnitude in RADIO_STATUS; retain it across sparse RF traffic and send

@@ -1194,6 +1194,20 @@ bool GCS_MAVLINK_Copter::sane_vel_or_acc_vector(const Vector3f &vec) const
 
 void GCS_MAVLINK_Copter::handle_message(const mavlink_message_t &msg)
 {
+#if MODE_DRONE_SHOW_ENABLED == ENABLED
+    mavlink_message_t fleet_inner{};
+    if (copter.g2.drone_show_manager.handle_fleet_envelope(msg, fleet_inner)) {
+        // Inner packet is an allowlisted command, never another envelope.
+        if (fleet_inner.msgid != 0) {
+            handle_message(fleet_inner);
+        }
+        return;
+    }
+    if (get_uart() == hal.serial(4)) {
+        copter.g2.drone_show_manager.handle_fleet_ack(msg);
+    }
+#endif
+
 #if MODE_GUIDED_ENABLED == ENABLED
     // for mavlink SET_POSITION_TARGET messages
     constexpr uint32_t MAVLINK_SET_POS_TYPE_MASK_POS_IGNORE =
