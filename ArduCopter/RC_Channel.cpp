@@ -21,6 +21,14 @@ void RC_Channel_Copter::mode_switch_changed(modeswitch_pos_t new_pos)
         return;
     }
 
+#if defined(AP_STARBOUND_POCKET_ENABLED) && AP_STARBOUND_POCKET_ENABLED
+    // Keep SA's landing override while SB moves. Releasing SA calls
+    // reset_mode_switch(), which reads SB's current position.
+    const RC_Channel *land_switch = rc().find_channel_for_option(AUX_FUNC::LAND);
+    if (land_switch != nullptr && land_switch->get_aux_switch_pos() == AuxSwitchPos::HIGH) {
+        return;
+    }
+#endif
     if (!copter.set_mode((Mode::Number)copter.flight_modes[new_pos].get(), ModeReason::RC_COMMAND)) {
         return;
     }

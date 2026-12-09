@@ -1391,6 +1391,16 @@ void Copter::load_parameters(void)
     uint32_t before = micros();
     // Load all auto-loaded EEPROM variables
     AP_Param::load_all();
+#if defined(AP_STARBOUND_POCKET_ENABLED) && AP_STARBOUND_POCKET_ENABLED
+    // Repair the shipped Pocket mappings, including existing EEPROM values.
+    // Preserve unrelated custom options; these two legacy values were mistakes.
+    if (rc().channel(7)->option == int16_t(RC_Channel::AUX_FUNC::DISARM)) {
+        rc().channel(7)->option.set_and_save(int16_t(RC_Channel::AUX_FUNC::LAND));
+    }
+    if (rc().channel(8)->option == int16_t(RC_Channel::AUX_FUNC::ACRO)) {
+        rc().channel(8)->option.set_and_save(int16_t(RC_Channel::AUX_FUNC::DO_NOTHING));
+    }
+#endif
     AP_Param::convert_old_parameters(&conversion_table[0], ARRAY_SIZE(conversion_table));
 
 #if AP_LANDINGGEAR_ENABLED

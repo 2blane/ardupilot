@@ -200,3 +200,6 @@ env BUILD_ABIN True
 
 DMA_PRIORITY SPI1*
 DMA_NOSHARE SPI1* TIM3* TIM2*
+
+# Pocket model: SA=CH8 Land override, SB=CH6 modes, SE=CH9 power gestures.
+define AP_STARBOUND_POCKET_ENABLED 1

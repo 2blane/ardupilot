@@ -146,11 +146,22 @@ bool Compass::start_calibration_all(bool retry, bool autosave, float delay, bool
     _compass_cal_autoreboot = autoreboot;
 
     bool at_least_one_started = false;
-    for (uint8_t i=0; i<COMPASS_MAX_INSTANCES; i++) {
-        // ignore any compasses that fail to start calibrating
-        // start all should only calibrate compasses that are being used
+    bool any_enabled = false;
+    bool any_healthy = false;
+    for (uint8_t i=0; i<get_count(); i++) {
+        // Only available, yaw-enabled compasses can calibrate. Preserve every
+        // normal start check; report why an all-compass request cannot start.
+        any_enabled |= use_for_yaw(i);
+        any_healthy |= use_for_yaw(i) && healthy(i);
         if (_start_calibration(i,retry,delay)) {
             at_least_one_started = true;
+        }
+    }
+    if (!at_least_one_started) {
+        if (!any_enabled) {
+            GCS_SEND_TEXT(MAV_SEVERITY_ERROR, "Compass cal: no enabled compass");
+        } else if (!any_healthy) {
+            GCS_SEND_TEXT(MAV_SEVERITY_ERROR, "Compass cal: no healthy compass");
         }
     }
     return at_least_one_started;

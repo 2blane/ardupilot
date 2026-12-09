@@ -430,11 +430,11 @@ void AC_DroneShowManager::_update_lights()
     (mode == MODE_DRONE_SHOW && _stage_in_drone_show_mode == DroneShow_RTL) \
 )
 
-    // Light blue means every participating compass has a successful result
+    // White means every participating compass has a successful result
     // and the drone no longer needs to be moved.
 #if COMPASS_CAL_ENABLED
     if (AP::compass().calibration_ready_to_save()) {
-        color = Colors::LIGHT_BLUE;
+        color = Colors::WHITE;
         light_signal_affected_by_brightness_setting = false;
     } else
 #endif

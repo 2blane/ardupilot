@@ -1764,13 +1764,20 @@ bool AP_Arming::mandatory_checks(bool report)
 //returns true if arming occurred successfully
 bool AP_Arming::arm(AP_Arming::Method method, const bool do_arming_checks)
 {
+    if (gcs().remote_power_shutdown_pending()) {
+        GCS_SEND_TEXT(MAV_SEVERITY_WARNING, "Arm: sleep requested; restart required");
+        return false;
+    }
     if (armed) { //already armed
         return false;
     }
 
     running_arming_checks = true;  // so we show Arm: rather than Disarm: in messages
 
-    if ((!do_arming_checks && mandatory_checks(true)) || (pre_arm_checks(true) && arm_checks(method))) {
+    // Recheck after checks as well: a shutdown accepted by a callback while
+    // checks run must not be followed by arming in this invocation.
+    if (((!do_arming_checks && mandatory_checks(true)) || (pre_arm_checks(true) && arm_checks(method))) &&
+        !gcs().remote_power_shutdown_pending()) {
         armed = true;
 
         _last_arm_method = method;

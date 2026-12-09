@@ -1136,6 +1136,11 @@ public:
         return _singleton;
     }
 
+    // A successful shutdown request commits this boot to power-off. Do not
+    // allow arming while an authorized command may still be in the UART queue.
+    bool remote_power_shutdown_pending() const { return _remote_power_shutdown_pending; }
+    void commit_remote_power_shutdown() { _remote_power_shutdown_pending = true; }
+
     virtual uint32_t custom_mode() const = 0;
     virtual MAV_TYPE frame_type() const = 0;
     virtual const char* frame_string() const { return nullptr; }
@@ -1283,6 +1288,7 @@ protected:
 
 private:
 
+    bool _remote_power_shutdown_pending = false;
     static GCS *_singleton;
 
     void create_gcs_mavlink_backend(GCS_MAVLINK_Parameters &params,

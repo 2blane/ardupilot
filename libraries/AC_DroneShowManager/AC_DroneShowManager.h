@@ -877,6 +877,9 @@ private:
     mutable uint32_t _fleet_sent_ms[MAVLINK_COMM_NUM_BUFFERS]{};
     uint16_t _fleet_elrs_id=0;
     uint32_t _fleet_elrs_ack_ms=0;
+    uint8_t _elrs_firmware[32]{};
+    uint32_t _elrs_firmware_at=0;
+    mutable uint32_t _elrs_firmware_sent_ms[MAVLINK_COMM_NUM_BUFFERS]{};
 
     // Handles a generic MAVLink DATA* message from the ground station.
     bool _handle_custom_data_message(uint8_t type, void* data, uint8_t length);

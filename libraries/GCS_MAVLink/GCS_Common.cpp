@@ -3205,10 +3205,13 @@ void GCS_MAVLINK::send_vfr_hud()
 MAV_RESULT GCS_MAVLINK::handle_preflight_reboot(const mavlink_command_int_t &packet, const mavlink_message_t &msg)
 {
     if (is_equal(packet.param1, 126.0f)) {
-        if (hal.util->get_soft_armed() || AP_Notify::flags.armed || AP_Notify::flags.flying) {
+        if (AP::arming().is_armed() || hal.util->get_soft_armed() || AP_Notify::flags.armed || AP_Notify::flags.flying) {
             return MAV_RESULT_DENIED;
         }
 
+        // Latch before forwarding. A delayed UART command cannot race an arm
+        // request (including forced arm). Cleared only by restarting the FC.
+        gcs().commit_remote_power_shutdown();
         mavlink_command_long_t cmd_msg{};
         cmd_msg.target_system = 0;
         cmd_msg.target_component = 0;
